@@ -1,10 +1,8 @@
 cmake_minimum_required(VERSION 3.14)
-project(CannyEdgeDetector LANGUAGES CXX C CUDA)
+project(CannyEdgeDetector LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CUDA_STANDARD 20)
-set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
 # Configure CUDA architectures if specified
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
@@ -19,23 +17,17 @@ add_subdirectory(third_party/umpire)
 add_subdirectory(third_party/raja)
 add_subdirectory(third_party/chai)
 
-set(CANNY_CUDA_SOURCES
-    src/main.cpp
-    src/pgm_io.cpp
-    src/gaussian.cpp
-    src/derivative.cpp
-    src/nms.cpp
-    src/hysteresis.cpp
-)
-
-set_source_files_properties(${CANNY_CUDA_SOURCES} PROPERTIES LANGUAGE CUDA)
-
 # Set backend flags based on what CMake detects or user provides
 # RAJA uses RAJA_ENABLE_CUDA, RAJA_ENABLE_OPENMP etc.
 blt_add_executable(
     NAME canny_raja_baseline
-    SOURCES
-        ${CANNY_CUDA_SOURCES}
+    SOURCES 
+        src/main.cpp
+        src/pgm_io.cpp
+        src/gaussian.cpp
+        src/derivative.cpp
+        src/nms.cpp
+        src/hysteresis.cpp
     INCLUDES include/
     DEPENDS_ON
         RAJA
