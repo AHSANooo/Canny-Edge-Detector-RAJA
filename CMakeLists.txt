@@ -29,8 +29,13 @@ blt_add_executable(
         src/nms.cpp
         src/hysteresis.cpp
     INCLUDES include/
-    DEPENDS 
-        raja 
+    DEPENDS_ON
+        RAJA
         umpire 
         chai
 )
+
+# Ensure proper target linkage (some BLT configs may not add correct link flags);
+# link against the RAJA/Chai/Umpire targets directly to guarantee correct
+# library filenames (case-sensitive) are used during linking.
+target_link_libraries(canny_raja_baseline PRIVATE RAJA chai umpire)

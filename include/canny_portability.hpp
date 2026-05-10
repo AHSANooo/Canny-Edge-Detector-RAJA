@@ -1,0 +1,85 @@
+#ifndef CANNY_PORTABILITY_HPP
+#define CANNY_PORTABILITY_HPP
+
+#include "RAJA/RAJA.hpp"
+#include "chai/ManagedArray.hpp"
+#include "umpire/ResourceManager.hpp"
+#include "umpire/strategy/QuickPool.hpp"
+
+#include <cstddef>
+#include <initializer_list>
+
+#if defined(RAJA_LAMBDA)
+#define CANNY_LAMBDA RAJA_LAMBDA
+#else
+#define CANNY_LAMBDA [=]
+#endif
+
+namespace canny_port {
+
+#if defined(RAJA_ENABLE_OPENMP)
+using exec_policy = RAJA::omp_parallel_for_exec;
+#else
+using exec_policy = RAJA::seq_exec;
+#endif
+
+inline RAJA::RangeSegment range(int begin, int end)
+{
+   return RAJA::RangeSegment(begin, end);
+}
+
+inline umpire::Allocator host_pool()
+{
+   static umpire::Allocator pool = [] {
+      auto& rm = umpire::ResourceManager::getInstance();
+      return rm.makeAllocator<umpire::strategy::QuickPool>(
+         "canny_host_pool", rm.getAllocator("HOST"));
+   }();
+   return pool;
+}
+
+#if defined(CHAI_ENABLE_CUDA) || defined(CHAI_ENABLE_HIP)
+inline umpire::Allocator device_pool()
+{
+   static umpire::Allocator pool = [] {
+      auto& rm = umpire::ResourceManager::getInstance();
+      return rm.makeAllocator<umpire::strategy::QuickPool>(
+         "canny_device_pool", rm.getAllocator("DEVICE"));
+   }();
+   return pool;
+}
+#endif
+
+template <typename T>
+chai::ManagedArray<T> make_host_array(std::size_t size)
+{
+   return chai::ManagedArray<T>(
+      size,
+      std::initializer_list<chai::ExecutionSpace>{chai::CPU},
+      std::initializer_list<umpire::Allocator>{host_pool()},
+      chai::CPU);
+}
+
+template <typename T>
+chai::ManagedArray<T> make_work_array(std::size_t size)
+{
+#if defined(CHAI_ENABLE_CUDA) || defined(CHAI_ENABLE_HIP)
+   return chai::ManagedArray<T>(
+      size,
+      std::initializer_list<chai::ExecutionSpace>{chai::CPU, chai::GPU},
+      std::initializer_list<umpire::Allocator>{host_pool(), device_pool()},
+      chai::CPU);
+#else
+   return make_host_array<T>(size);
+#endif
+}
+
+template <typename Body>
+void forall(int begin, int end, Body&& body)
+{
+   RAJA::forall<exec_policy>(range(begin, end), body);
+}
+
+} // namespace canny_port
+
+#endif

@@ -5,11 +5,12 @@
 2. **RAJA/Umpire/Chai Setup:** Integrate the Portability Suite as submodules. Create a CMake configuration that detects available backends and sets the appropriate `RAJA_ENABLE_*` flags.
 3. **Checkpoint 1:** Sequential build verification. Commit: `initial-baseline-verification`.
 
-## Phase 2: Memory Abstraction and Simple Parallelism
-1. **Chai Migration:** Replace raw C-style pointers with `chai::ManagedArray`. This abstraction automates data copies during multi-stage execution.
-2. **Umpire Allocators:** Define memory resources using Umpire. Use host memory for image loading and device memory for intermediate gradient maps.
-3. **RAJA forall Conversion:** Transform simple stages (e.g., Grayscale conversion, if any, or flat loops) into `RAJA::forall` loops. Test with `RAJA::seq_exec` and `RAJA::omp_parallel_for_exec`.
-4. **Checkpoint 2:** Memory abstraction and CPU parallelism complete. Commit: `chai-umpire-integration`.
+## Phase 2: Memory Abstraction and Simple Parallelism (COMPLETED)
+1. **Chai Migration:** Raw image/intermediate buffers now use `chai::ManagedArray`, with function APIs passing arrays by reference to avoid accidental handle copies at stage boundaries.
+2. **Umpire Allocators:** Added a shared portability helper that backs host arrays and intermediate work arrays with Umpire QuickPool allocators. CUDA/HIP-enabled Chai builds register both CPU and GPU spaces for work arrays; CPU-only builds fall back to host memory.
+3. **RAJA forall Conversion:** Converted independent flat pixel loops in Gaussian smoothing, derivative generation, magnitude, direction image generation, NMS initialization/interior processing, and hysteresis map cleanup to `RAJA::forall`. The execution policy selects `RAJA::omp_parallel_for_exec` when RAJA is configured with OpenMP and otherwise uses `RAJA::seq_exec`.
+4. **Correctness/Portability Cleanup:** Hardened binary PGM/PPM I/O, added parameter checks, fixed NMS zero-magnitude handling, initialized NMS output deterministically, and guarded small-image derivative borders.
+5. **Checkpoint 2:** Memory abstraction and portable CPU-loop conversion complete. Commit: `chai-umpire-integration`.
 
 ## Phase 3: Optimized Convolution and Stencil Kernels
 1. **RAJA::kernel Implementation:** Use `RAJA::kernel` to express nested row-column iteration for Gaussian Smoothing and Sobel Gradient calculation. Apply the `RAJA::statement::Tile` policy for block sizes (e.g., 16x16 or 32x32).

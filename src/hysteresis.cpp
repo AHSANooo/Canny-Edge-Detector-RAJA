@@ -12,23 +12,19 @@
 * NAME: Mike Heath
 * DATE: 2/15/96
 *******************************************************************************/
-void follow_edges(unsigned char *edgemapptr, short *edgemagptr, short lowval,
+void follow_edges(chai::ManagedArray<unsigned char>& edge, const chai::ManagedArray<short>& mag, int pos, short lowval,
    int cols)
 {
-   short *tempmagptr;
-   unsigned char *tempmapptr;
    int i;
-   float thethresh;
    int x[8] = {1,1,0,-1,-1,-1,0,1},
        y[8] = {0,1,1,1,0,-1,-1,-1};
 
    for(i=0;i<8;i++){
-      tempmapptr = edgemapptr - y[i]*cols + x[i];
-      tempmagptr = edgemagptr - y[i]*cols + x[i];
+      int next_pos = pos - y[i]*cols + x[i];
 
-      if((*tempmapptr == POSSIBLE_EDGE) && (*tempmagptr > lowval)){
-         *tempmapptr = (unsigned char) EDGE;
-         follow_edges(tempmapptr,tempmagptr, lowval, cols);
+      if((edge[next_pos] == POSSIBLE_EDGE) && (mag[next_pos] > lowval)){
+         edge[next_pos] = (unsigned char) EDGE;
+         follow_edges(edge, mag, next_pos, lowval, cols);
       }
    }
 }
@@ -41,15 +37,16 @@ void follow_edges(unsigned char *edgemapptr, short *edgemagptr, short lowval,
 * NAME: Mike Heath
 * DATE: 2/15/96
 *******************************************************************************/
-void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols,
-	float tlow, float thigh, unsigned char *edge)
+void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::ManagedArray<unsigned char>& nms, int rows, int cols,
+	float tlow, float thigh, chai::ManagedArray<unsigned char>& edge)
 {
     printf("\n==================== Appy_Hysteresis ===================\n" );
     clock_t ini_hyst,fin_hyst;
     ini_hyst = clock();
-   int r, c, pos, numedges, lowcount, highcount, lowthreshold, highthreshold,
-       i, hist[32768], rr, cc;
-   short int maximum_mag, sumpix;
+   int r, c, pos, numedges, highcount, lowthreshold, highthreshold,
+       hist[32768];
+   short int maximum_mag = 0;
+   const int pixels = rows * cols;
 
    /****************************************************************************
    * Initialize the edge map to possible edges everywhere the non-maximal
@@ -61,26 +58,25 @@ void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols,
    clock_t ini_hyst_first_for,fin_hyst_first_for;
    ini_hyst_first_for = clock();
 
-   for(r=0,pos=0;r<rows;r++){
-      for(c=0;c<cols;c++,pos++){
-	 if(nms[pos] == POSSIBLE_EDGE) edge[pos] = POSSIBLE_EDGE;
-	 else edge[pos] = NOEDGE;
-      }
-   }
+   canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+      edge[idx] = (nms[idx] == POSSIBLE_EDGE) ? POSSIBLE_EDGE : NOEDGE;
+   });
 
    fin_hyst_first_for = clock();
    double secs_hyst_first_for = (double)(fin_hyst_first_for - ini_hyst_first_for) / CLOCKS_PER_SEC;
    printf("Tiempo primer bloque serial: \t\t%.5g	segundos\n", secs_hyst_first_for);
 
 
-   for(r=0,pos=0;r<rows;r++,pos+=cols){
-      edge[pos] = NOEDGE;
-      edge[pos+cols-1] = NOEDGE;
-   }
-   pos = (rows-1) * cols;
-   for(c=0;c<cols;c++,pos++){
-      edge[c] = NOEDGE;
-      edge[pos] = NOEDGE;
+   if(rows > 0 && cols > 0){
+      for(r=0,pos=0;r<rows;r++,pos+=cols){
+         edge[pos] = NOEDGE;
+         edge[pos+cols-1] = NOEDGE;
+      }
+      pos = (rows-1) * cols;
+      for(c=0;c<cols;c++,pos++){
+         edge[c] = NOEDGE;
+         edge[pos] = NOEDGE;
+      }
    }
 
    /****************************************************************************
@@ -94,7 +90,12 @@ void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols,
 
    for(r=0,pos=0;r<rows;r++){
       for(c=0;c<cols;c++,pos++){
-	 if(edge[pos] == POSSIBLE_EDGE) hist[mag[pos]]++;
+	 if(edge[pos] == POSSIBLE_EDGE){
+            int bin = mag[pos];
+            if(bin < 0) bin = 0;
+            if(bin > 32767) bin = 32767;
+            hist[bin]++;
+         }
       }
    }
    fin_hyst_fourth_for = clock();
@@ -106,6 +107,19 @@ void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols,
    for(r=1,numedges=0;r<32768;r++){
       if(hist[r] != 0) maximum_mag = r;
       numedges += hist[r];
+   }
+
+   if(numedges == 0){
+      canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+         edge[idx] = NOEDGE;
+      });
+      printf("Tiempo tercer bloque serial: \t\t0\tsegundos\n");
+      printf("Tiempo cuarto bloque serial: \t\t0\tsegundos\n");
+      fin_hyst = clock();
+      double secs_hyst = (double)(fin_hyst - ini_hyst) / CLOCKS_PER_SEC;
+      printf("Tiempo total funcion: \t\t\t%.5g\tsegundos\n", secs_hyst);
+      printf("========================================================\n");
+      return;
    }
 
    highcount = (int)(numedges * thigh + 0.5);
@@ -147,7 +161,7 @@ void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols,
       for(c=0;c<cols;c++,pos++){
 	 if((edge[pos] == POSSIBLE_EDGE) && (mag[pos] >= highthreshold)){
             edge[pos] = EDGE;
-            follow_edges((edge+pos), (mag+pos), lowthreshold, cols);
+            follow_edges(edge, mag, pos, lowthreshold, cols);
 	 }
       }
    }
@@ -160,9 +174,9 @@ void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols,
    ****************************************************************************/
    clock_t ini_hyst_sixth_for,fin_hyst_sixth_for;
    ini_hyst_sixth_for = clock();
-   for(r=0,pos=0;r<rows;r++){
-      for(c=0;c<cols;c++,pos++) if(edge[pos] != EDGE) edge[pos] = NOEDGE;
-   }
+   canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+      if(edge[idx] != EDGE) edge[idx] = NOEDGE;
+   });
    fin_hyst_sixth_for = clock();
    double secs_hyst_sixth_for = (double)(fin_hyst_sixth_for - ini_hyst_sixth_for) / CLOCKS_PER_SEC;
    printf("Tiempo cuarto bloque serial: \t\t%.5g	segundos\n", secs_hyst_sixth_for);
@@ -172,4 +186,3 @@ void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols,
    printf("Tiempo total funcion: \t\t\t%.5g	segundos\n", secs_hyst);
    printf("========================================================\n");
 }
-

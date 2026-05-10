@@ -1,5 +1,13 @@
 #include "pgm_io.hpp"
 
+static int read_non_comment_line(FILE *fp, char *buf, int size)
+{
+   do{
+      if(fgets(buf, size, fp) == NULL) return 0;
+   }while(buf[0] == '#');
+   return 1;
+}
+
 /******************************************************************************
 * Function: read_pgm_image
 * Purpose: This function reads in an image in PGM format. The image can be
@@ -10,11 +18,12 @@
 * All comments in the header are discarded in the process of reading the
 * image. Upon failure, this function returns 0, upon sucess it returns 1.
 ******************************************************************************/
-int read_pgm_image(char *infilename, unsigned char **image, int *rows,
+int read_pgm_image(const char *infilename, chai::ManagedArray<unsigned char>& image, int *rows,
     int *cols)
 {
    FILE *fp;
    char buf[71];
+   int maxval;
 
    /***************************************************************************
    * Open the input image file for reading if a filename was given. If no
@@ -22,7 +31,7 @@ int read_pgm_image(char *infilename, unsigned char **image, int *rows,
    ***************************************************************************/
    if(infilename == NULL) fp = stdin;
    else{
-      if((fp = fopen(infilename, "r")) == NULL){
+      if((fp = fopen(infilename, "rb")) == NULL){
          fprintf(stderr, "Error reading the file %s in read_pgm_image().\n",
             infilename);
          return(0);
@@ -33,29 +42,42 @@ int read_pgm_image(char *infilename, unsigned char **image, int *rows,
    * Verify that the image is in PGM format, read in the number of columns
    * and rows in the image and scan past all of the header information.
    ***************************************************************************/
-   fgets(buf, 70, fp);
+   if(fgets(buf, 70, fp) == NULL){
+      fprintf(stderr, "Error reading the PGM magic number.\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
    if(strncmp(buf,"P5",2) != 0){
       fprintf(stderr, "The file %s is not in PGM format in ", infilename);
       fprintf(stderr, "read_pgm_image().\n");
       if(fp != stdin) fclose(fp);
       return(0);
    }
-   do{ fgets(buf, 70, fp); }while(buf[0] == '#');  /* skip all comment lines */
-   sscanf(buf, "%d %d", cols, rows);
-   do{ fgets(buf, 70, fp); }while(buf[0] == '#');  /* skip all comment lines */
+   if(!read_non_comment_line(fp, buf, 70) || sscanf(buf, "%d %d", cols, rows) != 2){
+      fprintf(stderr, "Error reading the PGM dimensions.\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
+   if(!read_non_comment_line(fp, buf, 70) || sscanf(buf, "%d", &maxval) != 1){
+      fprintf(stderr, "Error reading the PGM max value.\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
+   if((*rows) <= 0 || (*cols) <= 0 || maxval <= 0 || maxval > 255){
+      fprintf(stderr, "Unsupported PGM dimensions or max value in read_pgm_image().\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
 
    /***************************************************************************
    * Allocate memory to store the image then read the image from the file.
    ***************************************************************************/
-   if(((*image) = (unsigned char *) malloc((*rows)*(*cols))) == NULL){
-      fprintf(stderr, "Memory allocation failure in read_pgm_image().\n");
-      if(fp != stdin) fclose(fp);
-      return(0);
-   }
-   if((*rows) != fread((*image), (*cols), (*rows), fp)){
+   image = canny_port::make_host_array<unsigned char>((*rows)*(*cols));
+
+   if(static_cast<size_t>(*rows) != fread(image.data(chai::ExecutionSpace::CPU), (*cols), (*rows), fp)){
       fprintf(stderr, "Error reading the image data in read_pgm_image().\n");
       if(fp != stdin) fclose(fp);
-      free((*image));
+      image.free();
       return(0);
    }
 
@@ -69,8 +91,8 @@ int read_pgm_image(char *infilename, unsigned char **image, int *rows,
 * written to the file specified by outfilename or to standard output if
 * outfilename = NULL. A comment can be written to the header if coment != NULL.
 ******************************************************************************/
-int write_pgm_image(char *outfilename, unsigned char *image, int rows,
-    int cols, char *comment, int maxval)
+int write_pgm_image(const char *outfilename, const chai::ManagedArray<unsigned char>& image, int rows,
+    int cols, const char *comment, int maxval)
 {
    FILE *fp;
 
@@ -80,7 +102,7 @@ int write_pgm_image(char *outfilename, unsigned char *image, int rows,
    ***************************************************************************/
    if(outfilename == NULL) fp = stdout;
    else{
-      if((fp = fopen(outfilename, "w")) == NULL){
+      if((fp = fopen(outfilename, "wb")) == NULL){
          fprintf(stderr, "Error writing the file %s in write_pgm_image().\n",
             outfilename);
          return(0);
@@ -98,7 +120,7 @@ int write_pgm_image(char *outfilename, unsigned char *image, int rows,
    /***************************************************************************
    * Write the image data to the file.
    ***************************************************************************/
-   if(rows != fwrite(image, cols, rows, fp)){
+   if(static_cast<size_t>(rows) != fwrite(image.data(chai::ExecutionSpace::CPU), cols, rows, fp)){
       fprintf(stderr, "Error writing the image data in write_pgm_image().\n");
       if(fp != stdout) fclose(fp);
       return(0);
@@ -118,13 +140,13 @@ int write_pgm_image(char *outfilename, unsigned char *image, int rows,
 * All comments in the header are discarded in the process of reading the
 * image. Upon failure, this function returns 0, upon sucess it returns 1.
 ******************************************************************************/
-int read_ppm_image(char *infilename, unsigned char **image_red,
-    unsigned char **image_grn, unsigned char **image_blu, int *rows,
+int read_ppm_image(const char *infilename, chai::ManagedArray<unsigned char>& image_red,
+    chai::ManagedArray<unsigned char>& image_grn, chai::ManagedArray<unsigned char>& image_blu, int *rows,
     int *cols)
 {
    FILE *fp;
    char buf[71];
-   int p, size;
+   int p, size, maxval;
 
    /***************************************************************************
    * Open the input image file for reading if a filename was given. If no
@@ -132,7 +154,7 @@ int read_ppm_image(char *infilename, unsigned char **image_red,
    ***************************************************************************/
    if(infilename == NULL) fp = stdin;
    else{
-      if((fp = fopen(infilename, "r")) == NULL){
+      if((fp = fopen(infilename, "rb")) == NULL){
          fprintf(stderr, "Error reading the file %s in read_ppm_image().\n",
             infilename);
          return(0);
@@ -143,41 +165,45 @@ int read_ppm_image(char *infilename, unsigned char **image_red,
    * Verify that the image is in PPM format, read in the number of columns
    * and rows in the image and scan past all of the header information.
    ***************************************************************************/
-   fgets(buf, 70, fp);
+   if(fgets(buf, 70, fp) == NULL){
+      fprintf(stderr, "Error reading the PPM magic number.\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
    if(strncmp(buf,"P6",2) != 0){
       fprintf(stderr, "The file %s is not in PPM format in ", infilename);
       fprintf(stderr, "read_ppm_image().\n");
       if(fp != stdin) fclose(fp);
       return(0);
    }
-   do{ fgets(buf, 70, fp); }while(buf[0] == '#');  /* skip all comment lines */
-   sscanf(buf, "%d %d", cols, rows);
-   do{ fgets(buf, 70, fp); }while(buf[0] == '#');  /* skip all comment lines */
+   if(!read_non_comment_line(fp, buf, 70) || sscanf(buf, "%d %d", cols, rows) != 2){
+      fprintf(stderr, "Error reading the PPM dimensions.\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
+   if(!read_non_comment_line(fp, buf, 70) || sscanf(buf, "%d", &maxval) != 1){
+      fprintf(stderr, "Error reading the PPM max value.\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
+   if((*rows) <= 0 || (*cols) <= 0 || maxval <= 0 || maxval > 255){
+      fprintf(stderr, "Unsupported PPM dimensions or max value in read_ppm_image().\n");
+      if(fp != stdin) fclose(fp);
+      return(0);
+   }
 
    /***************************************************************************
    * Allocate memory to store the image then read the image from the file.
    ***************************************************************************/
-   if(((*image_red) = (unsigned char *) malloc((*rows)*(*cols))) == NULL){
-      fprintf(stderr, "Memory allocation failure in read_ppm_image().\n");
-      if(fp != stdin) fclose(fp);
-      return(0);
-   }
-   if(((*image_grn) = (unsigned char *) malloc((*rows)*(*cols))) == NULL){
-      fprintf(stderr, "Memory allocation failure in read_ppm_image().\n");
-      if(fp != stdin) fclose(fp);
-      return(0);
-   }
-   if(((*image_blu) = (unsigned char *) malloc((*rows)*(*cols))) == NULL){
-      fprintf(stderr, "Memory allocation failure in read_ppm_image().\n");
-      if(fp != stdin) fclose(fp);
-      return(0);
-   }
+   image_red = canny_port::make_host_array<unsigned char>((*rows)*(*cols));
+   image_grn = canny_port::make_host_array<unsigned char>((*rows)*(*cols));
+   image_blu = canny_port::make_host_array<unsigned char>((*rows)*(*cols));
 
    size = (*rows)*(*cols);
    for(p=0;p<size;p++){
-      (*image_red)[p] = (unsigned char)fgetc(fp);
-      (*image_grn)[p] = (unsigned char)fgetc(fp);
-      (*image_blu)[p] = (unsigned char)fgetc(fp);
+      image_red[p] = (unsigned char)fgetc(fp);
+      image_grn[p] = (unsigned char)fgetc(fp);
+      image_blu[p] = (unsigned char)fgetc(fp);
    }
 
    if(fp != stdin) fclose(fp);
@@ -190,9 +216,9 @@ int read_ppm_image(char *infilename, unsigned char **image_red,
 * written to the file specified by outfilename or to standard output if
 * outfilename = NULL. A comment can be written to the header if coment != NULL.
 ******************************************************************************/
-int write_ppm_image(char *outfilename, unsigned char *image_red,
-    unsigned char *image_grn, unsigned char *image_blu, int rows,
-    int cols, char *comment, int maxval)
+int write_ppm_image(const char *outfilename, const chai::ManagedArray<unsigned char>& image_red,
+    const chai::ManagedArray<unsigned char>& image_grn, const chai::ManagedArray<unsigned char>& image_blu, int rows,
+    int cols, const char *comment, int maxval)
 {
    FILE *fp;
    long size, p;
@@ -203,7 +229,7 @@ int write_ppm_image(char *outfilename, unsigned char *image_red,
    ***************************************************************************/
    if(outfilename == NULL) fp = stdout;
    else{
-      if((fp = fopen(outfilename, "w")) == NULL){
+      if((fp = fopen(outfilename, "wb")) == NULL){
          fprintf(stderr, "Error writing the file %s in write_pgm_image().\n",
             outfilename);
          return(0);
