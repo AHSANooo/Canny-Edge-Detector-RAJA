@@ -30,9 +30,8 @@ void non_max_supp(const chai::ManagedArray<short>& mag, const chai::ManagedArray
    ****************************************************************************/
    clock_t ini_non_max,fin_non_max;
    ini_non_max = clock();
-   canny_port::forall(0, pixels, CANNY_LAMBDA(int pos) {
-         const int rowcount = pos / ncols;
-         const int colcount = pos - rowcount * ncols;
+   canny_port::kernel_2d(nrows, ncols, CANNY_LAMBDA(int colcount, int rowcount) {
+         const int pos = rowcount * ncols + colcount;
          if(rowcount == 0 || rowcount == nrows - 1 ||
             colcount == 0 || colcount == ncols - 1){
             return;

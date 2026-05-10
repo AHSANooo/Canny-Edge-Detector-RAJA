@@ -49,17 +49,14 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
    const int pixels = rows * cols;
 
    /****************************************************************************
-   * Initialize the edge map to possible edges everywhere the non-maximal
-   * suppression suggested there could be an edge except for the border. At
-   * the border we say there can not be an edge because it makes the
-   * follow_edges algorithm more efficient to not worry about tracking an
-   * edge off the side of the image.
+   * Clear the output map. Threshold categories are assigned after computing
+   * histogram-derived high/low values.
    ****************************************************************************/
    clock_t ini_hyst_first_for,fin_hyst_first_for;
    ini_hyst_first_for = clock();
 
    canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
-      edge[idx] = (nms[idx] == POSSIBLE_EDGE) ? POSSIBLE_EDGE : NOEDGE;
+      edge[idx] = NOEDGE;
    });
 
    fin_hyst_first_for = clock();
@@ -90,7 +87,7 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
 
    for(r=0,pos=0;r<rows;r++){
       for(c=0;c<cols;c++,pos++){
-	 if(edge[pos] == POSSIBLE_EDGE){
+	 if(nms[pos] == POSSIBLE_EDGE){
             int bin = mag[pos];
             if(bin < 0) bin = 0;
             if(bin > 32767) bin = 32767;
@@ -151,6 +148,28 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
    }
 
    /****************************************************************************
+   * Classify non-maximal suppression candidates using double thresholds.
+   * This keeps the histogram pass correct while avoiding a second serial scan
+   * over all candidates during edge following.
+   ****************************************************************************/
+   canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
+      const int idx = r * cols + c;
+      if(r == 0 || r == rows - 1 || c == 0 || c == cols - 1 ||
+         nms[idx] != POSSIBLE_EDGE){
+         edge[idx] = NOEDGE;
+      }
+      else if(mag[idx] >= highthreshold){
+         edge[idx] = EDGE;
+      }
+      else if(mag[idx] > lowthreshold){
+         edge[idx] = POSSIBLE_EDGE;
+      }
+      else{
+         edge[idx] = NOEDGE;
+      }
+   });
+
+   /****************************************************************************
    * This loop looks for pixels above the highthreshold to locate edges and
    * then calls follow_edges to continue the edge.
    ****************************************************************************/
@@ -159,8 +178,7 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
 
    for(r=0,pos=0;r<rows;r++){
       for(c=0;c<cols;c++,pos++){
-	 if((edge[pos] == POSSIBLE_EDGE) && (mag[pos] >= highthreshold)){
-            edge[pos] = EDGE;
+	 if(edge[pos] == EDGE){
             follow_edges(edge, mag, pos, lowthreshold, cols);
 	 }
       }

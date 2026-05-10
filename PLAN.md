@@ -18,10 +18,11 @@
 3. **LocalArray Optimization:** Deferred until the application source is compiled as a CUDA/HIP-capable translation unit. The current C++ target cannot safely use backend shared-memory policies, so this remains the first GPU-specific refinement before final Phase 3 closure.
 4. **Checkpoint 3a:** Tiled stencil kernel baseline complete. Commit: `tiled-stencil-kernel-baseline`.
 
-## Phase 4: Non-Maximum Suppression and Double Thresholding
-1. **Angle Quantization:** Implement the quantization logic inside a RAJA lambda to streamline for GPU SIMT execution, minimizing branch divergence.
-2. **Fusing Thresholding:** Fuse double-thresholding categorization into the NMS kernel to reduce global memory traffic (Strong/Weak/Suppressed categories).
-3. **Checkpoint 4:** NMS and Thresholding verification. Commit: `nms-thresholding-fused`.
+## Phase 4: Non-Maximum Suppression and Double Thresholding (COMPLETED)
+1. **Portable NMS Kernel:** Non-maximum suppression now uses the shared tiled 2D `RAJA::kernel` policy. The implementation preserves the Mike Heath interpolated NMS logic instead of switching to approximate angle quantization, which keeps the verified baseline output unchanged.
+2. **Double Threshold Classification:** Hysteresis now computes histogram-derived thresholds first, then classifies NMS candidates into `EDGE`, `POSSIBLE_EDGE`, and `NOEDGE` with a RAJA tiled 2D kernel. This is the correctness-preserving fusion point because the high threshold is not known until after the histogram pass.
+3. **Verification:** Phase 4 outputs are byte-identical to the Phase 3 tiled-kernel baseline for generated black, vertical-step, and square PGM fixtures.
+4. **Checkpoint 4:** NMS and thresholding verification complete. Commit: `nms-thresholding-raja`.
 
 ## Phase 5: Parallel Hysteresis and Connectivity Analysis
 1. **Promotion Kernel:** Develop a `RAJA::forall` kernel that checks the 8-neighbor connectivity of each weak pixel. Use `RAJA::atomicAdd` to update a global "change" flag.
