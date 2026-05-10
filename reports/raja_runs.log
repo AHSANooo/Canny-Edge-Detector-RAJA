@@ -4,34 +4,34 @@
 ********************************************************
 
 ==================== Gaussian_Smooth ===================
-Tiempo primer bloque serial: 		0.1132	segundos
-Tiempo segundo bloque serial: 		0.13625	segundos
-Tiempo total funcion: 			0.24953	segundos
+Tiempo primer bloque serial: 		0.24321	segundos
+Tiempo segundo bloque serial: 		0.25621	segundos
+Tiempo total funcion: 			0.49956	segundos
 ========================================================
-Gaussian_Smooth: 0.12471 seconds
+Gaussian_Smooth: 0.16982 seconds
 
 ===================== Derivate_x_y =====================
-Tiempo primer bloque serial: 		0.013765	segundos
-Tiempo segundo bloque serial: 		0.026474	segundos
-Tiempo total funcion: 			0.040256	segundos
+Tiempo primer bloque serial: 		0.004927	segundos
+Tiempo segundo bloque serial: 		0.00708	segundos
+Tiempo total funcion: 			0.012025	segundos
 ========================================================
-Derivate_x_y: 0.016987 seconds
-Magnitude_x_y: 0.0079986 seconds
+Derivate_x_y: 0.0030806 seconds
+Magnitude_x_y: 0.007822 seconds
 
 ===================== Non_Max_Supp =====================
-Tiempo bloque serial: 			0.084745    segundos
-Tiempo total funcion: 			0.095714    segundos
+Tiempo bloque serial: 			0.11499    segundos
+Tiempo total funcion: 			0.12485    segundos
 ========================================================
-Non_Max_Supp: 0.029877 seconds
+Non_Max_Supp: 0.041158 seconds
 
 ==================== Appy_Hysteresis ===================
-Tiempo primer bloque serial: 		0.003858	segundos
-Tiempo segundo bloque serial: 		0.022102	segundos
-Tiempo tercer bloque serial: 		2.1065	segundos
-Tiempo cuarto bloque serial: 		0.003968	segundos
-Tiempo total funcion: 			2.1741	segundos
+Tiempo primer bloque serial: 		0.014775	segundos
+Tiempo segundo bloque serial: 		0.03103	segundos
+Tiempo tercer bloque serial: 		2.2476	segundos
+Tiempo cuarto bloque serial: 		0.003966	segundos
+Tiempo total funcion: 			2.3275	segundos
 ========================================================
-Apply_Hysteresis: 0.59947 seconds
+Apply_Hysteresis: 0.68845 seconds
 
-Tiempo total del programa: 0.79716 segundos
+Tiempo total del programa: 0.95185 segundos
 

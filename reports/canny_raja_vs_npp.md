@@ -5,20 +5,20 @@ Input image: [build/div2k_0801.pgm](build/div2k_0801.pgm)
 Benchmark settings:
 - RAJA: sigma=2.0, tlow=0.5, thigh=0.9
 - NPP: low=50, high=100
-- Repeats: 3
+- Repeats: 7
 
 ## Measured Runtime
 
 | Implementation | Average time | Notes |
 | --- | ---: | --- |
-| RAJA | 0.942443 s | Portable RAJA/Chai/Umpire implementation, compiled through `nvcc` |
-| NVIDIA NPP | 2.631936 ms | CUDA vision primitive |
+| RAJA | 0.926786 s | Portable RAJA/Chai/Umpire implementation, compiled through `nvcc` |
+| NVIDIA NPP | 2.634208 ms | CUDA vision primitive |
 
 ## Perspective Table
 
 | Perspective | Better choice | Why |
 | --- | --- | --- |
-| Raw GPU throughput | NVIDIA NPP | Lower average runtime on this machine (2.631936 ms vs 942.443 ms). |
+| Raw GPU throughput | NVIDIA NPP | Lower average runtime on this machine (2.634208 ms vs 926.786 ms). |
 | Portability across backends | RAJA | The same source can be targeted to non-CUDA backends. |
 | Dependency footprint | NVIDIA NPP | Uses the CUDA toolkit and NPP directly, with less framework overhead. |
 | Algorithm control and customization | RAJA | Easier to change kernels, memory strategy, and stages. |
@@ -29,7 +29,7 @@ Benchmark settings:
 
 For this project, RAJA is the better engineering choice when portability, maintainability, and multi-backend support matter. NVIDIA NPP is the better choice when the goal is maximum CUDA-specific throughput on NVIDIA hardware.
 
-The measured runtime ratio on this machine is 358.11x in favor of NVIDIA NPP for this input and parameter set.
+The measured runtime ratio on this machine is 351.92x in favor of NVIDIA NPP for this input and parameter set.
 
 ## GPU Build Validation
 
@@ -40,7 +40,7 @@ The application sources are now compiled as CUDA translation units in the genera
 Build and compare:
 
 ```bash
-./scripts/compare_canny_raja_vs_npp.sh build/div2k_0801.pgm 2.0 0.5 0.9 3 50 100
+./scripts/compare_canny_raja_vs_npp.sh build/div2k_0801.pgm 2.0 0.5 0.9 7 50 100
 ```
 
 Outputs:
