@@ -53,3 +53,6 @@ output_*.jpg
 third_party/**/build/
 third_party/**/*.o
 third_party/**/*.a
+
+
+images/
