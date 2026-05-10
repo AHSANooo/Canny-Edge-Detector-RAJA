@@ -54,5 +54,5 @@ third_party/**/build/
 third_party/**/*.o
 third_party/**/*.a
 
-
+.venv/
 images/

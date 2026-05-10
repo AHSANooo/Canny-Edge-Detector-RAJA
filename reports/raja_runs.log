@@ -1,0 +1,37 @@
+
+********************************************************
+********************* CANNY SERIAL *********************
+********************************************************
+
+==================== Gaussian_Smooth ===================
+Tiempo primer bloque serial: 		0.10231	segundos
+Tiempo segundo bloque serial: 		0.13934	segundos
+Tiempo total funcion: 			0.24172	segundos
+========================================================
+Gaussian_Smooth: 0.065879 seconds
+
+===================== Derivate_x_y =====================
+Tiempo primer bloque serial: 		0.005618	segundos
+Tiempo segundo bloque serial: 		0.006496	segundos
+Tiempo total funcion: 			0.012317	segundos
+========================================================
+Derivate_x_y: 0.0032349 seconds
+Magnitude_x_y: 0.0054491 seconds
+
+===================== Non_Max_Supp =====================
+Tiempo bloque serial: 			0.081481    segundos
+Tiempo total funcion: 			0.086073    segundos
+========================================================
+Non_Max_Supp: 0.02266 seconds
+
+==================== Appy_Hysteresis ===================
+Tiempo primer bloque serial: 		0.004328	segundos
+Tiempo segundo bloque serial: 		0.043254	segundos
+Tiempo tercer bloque serial: 		2.2157	segundos
+Tiempo cuarto bloque serial: 		0.014977	segundos
+Tiempo total funcion: 			2.3075	segundos
+========================================================
+Apply_Hysteresis: 0.72057 seconds
+
+Tiempo total del programa: 0.83623 segundos
+
