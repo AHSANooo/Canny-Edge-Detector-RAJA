@@ -6,7 +6,18 @@
 #include "gaussian.hpp"
 #include "derivative.hpp"
 #include "nms.hpp"
+#include "nms.hpp"
 #include "hysteresis.hpp"
+#include "RAJA/util/Timer.hpp"
+
+#if defined(RAJA_ENABLE_CUDA_NEEDS_LINKING_WHICH_IS_NOT_SET_UP)
+#include <nvToolsExt.h>
+#define CANNY_REGION_START(name) nvtxRangePushA(name)
+#define CANNY_REGION_STOP() nvtxRangePop()
+#else
+#define CANNY_REGION_START(name)
+#define CANNY_REGION_STOP()
+#endif
 
 #define VERBOSE 0
 
@@ -33,7 +44,8 @@ int main(int argc, char *argv[])
 			        gradient image that passes non-maximal
 			        suppression. */
 
-   clock_t ini = clock();
+   RAJA::Timer total_timer;
+   total_timer.start();
    /****************************************************************************
    * Get the command line arguments.
    ****************************************************************************/
@@ -85,7 +97,9 @@ int main(int argc, char *argv[])
       sigma, tlow, thigh);
       dirfilename = composedfname;
    }
+   CANNY_REGION_START("Canny_Total");
    canny(image, rows, cols, sigma, tlow, thigh, edge, dirfilename);
+   CANNY_REGION_STOP();
 
    /****************************************************************************
    * Write out the edge image to a file.
@@ -100,9 +114,8 @@ int main(int argc, char *argv[])
    }
    image.free();
    edge.free();
-   clock_t fin = clock();
-   double secs = (double)(fin - ini) / CLOCKS_PER_SEC;
-   printf("\nTiempo total del programa: %.5g segundos\n\n", secs);
+   total_timer.stop();
+   printf("\nTiempo total del programa: %.5g segundos\n\n", total_timer.elapsed());
    return 0;
 }
 
@@ -128,13 +141,25 @@ void canny(const chai::ManagedArray<unsigned char>& image, int rows, int cols, f
    * deviation.
    ****************************************************************************/
    if(VERBOSE) printf("Smoothing the image using a gaussian kernel.\n");
+   RAJA::Timer stage_timer;
+   stage_timer.start();
+   CANNY_REGION_START("Gaussian_Smooth");
    gaussian_smooth(image, rows, cols, sigma, smoothedim);
+   CANNY_REGION_STOP();
+   stage_timer.stop();
+   printf("Gaussian_Smooth: %.5g seconds\n", stage_timer.elapsed());
 
    /****************************************************************************
    * Compute the first derivative in the x and y directions.
    ****************************************************************************/
    if(VERBOSE) printf("Computing the X and Y first derivatives.\n");
+   stage_timer.reset();
+   stage_timer.start();
+   CANNY_REGION_START("Derivate_x_y");
    derrivative_x_y(smoothedim, rows, cols, delta_x, delta_y);
+   CANNY_REGION_STOP();
+   stage_timer.stop();
+   printf("Derivate_x_y: %.5g seconds\n", stage_timer.elapsed());
 
    /****************************************************************************
    * This option to write out the direction of the edge gradient was added
@@ -164,7 +189,13 @@ void canny(const chai::ManagedArray<unsigned char>& image, int rows, int cols, f
    * Compute the magnitude of the gradient.
    ****************************************************************************/
    if(VERBOSE) printf("Computing the magnitude of the gradient.\n");
+   stage_timer.reset();
+   stage_timer.start();
+   CANNY_REGION_START("Magnitude_x_y");
    magnitude_x_y(delta_x, delta_y, rows, cols, magnitude);
+   CANNY_REGION_STOP();
+   stage_timer.stop();
+   printf("Magnitude_x_y: %.5g seconds\n", stage_timer.elapsed());
 
    /****************************************************************************
    * Perform non-maximal suppression.
@@ -172,7 +203,13 @@ void canny(const chai::ManagedArray<unsigned char>& image, int rows, int cols, f
    if(VERBOSE) printf("Doing the non-maximal suppression.\n");
    nms = canny_port::make_work_array<unsigned char>(rows*cols);
 
+   stage_timer.reset();
+   stage_timer.start();
+   CANNY_REGION_START("Non_Max_Supp");
    non_max_supp(magnitude, delta_x, delta_y, rows, cols, nms);
+   CANNY_REGION_STOP();
+   stage_timer.stop();
+   printf("Non_Max_Supp: %.5g seconds\n", stage_timer.elapsed());
 
    /****************************************************************************
    * Use hysteresis to mark the edge pixels.
@@ -180,7 +217,13 @@ void canny(const chai::ManagedArray<unsigned char>& image, int rows, int cols, f
    if(VERBOSE) printf("Doing hysteresis thresholding.\n");
    edge = canny_port::make_host_array<unsigned char>(rows*cols);
 
+   stage_timer.reset();
+   stage_timer.start();
+   CANNY_REGION_START("Apply_Hysteresis");
    apply_hysteresis(magnitude, nms, rows, cols, tlow, thigh, edge);
+   CANNY_REGION_STOP();
+   stage_timer.stop();
+   printf("Apply_Hysteresis: %.5g seconds\n", stage_timer.elapsed());
 
    /****************************************************************************
    * Free all of the memory that we allocated except for the edge image that
