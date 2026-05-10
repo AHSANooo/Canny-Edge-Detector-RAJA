@@ -44,9 +44,7 @@ void gaussian_smooth(const chai::ManagedArray<unsigned char>& image, int rows, i
    ****************************************************************************/
    clock_t ini_blur_x = clock();
    if(VERBOSE) printf("   Bluring the image in the X-direction.\n");
-   canny_port::forall(0, pixels, CANNY_LAMBDA(int pos) {
-      const int r = pos / cols;
-      const int c = pos - r * cols;
+   canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
       float dot = 0.0f;
       float sum = 0.0f;
       for(int cc = -center; cc <= center; ++cc){
@@ -56,7 +54,7 @@ void gaussian_smooth(const chai::ManagedArray<unsigned char>& image, int rows, i
             sum += kernel[center + cc];
          }
       }
-      tempim[pos] = dot / sum;
+      tempim[r * cols + c] = dot / sum;
    });
    clock_t fin_blur_x = clock();
    double secs_blur_x = (double)(fin_blur_x - ini_blur_x) / CLOCKS_PER_SEC;
@@ -66,9 +64,7 @@ void gaussian_smooth(const chai::ManagedArray<unsigned char>& image, int rows, i
    ****************************************************************************/
    clock_t ini_blur_y = clock();
    if(VERBOSE) printf("   Bluring the image in the Y-direction.\n");
-   canny_port::forall(0, pixels, CANNY_LAMBDA(int pos) {
-      const int r = pos / cols;
-      const int c = pos - r * cols;
+   canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
       float dot = 0.0f;
       float sum = 0.0f;
       for(int rr = -center; rr <= center; ++rr){
@@ -78,7 +74,7 @@ void gaussian_smooth(const chai::ManagedArray<unsigned char>& image, int rows, i
             sum += kernel[center + rr];
          }
       }
-      smoothedim[pos] = static_cast<short int>(dot * BOOSTBLURFACTOR / sum + 0.5f);
+      smoothedim[r * cols + c] = static_cast<short int>(dot * BOOSTBLURFACTOR / sum + 0.5f);
    });
    clock_t fin_blur_y = clock();
    double secs_blur_y = (double)(fin_blur_y - ini_blur_y) / CLOCKS_PER_SEC;

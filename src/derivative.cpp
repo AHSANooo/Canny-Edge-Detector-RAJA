@@ -127,8 +127,8 @@ void derrivative_x_y(const chai::ManagedArray<short int>& smoothedim, int rows, 
    clock_t ini_derivate_x, fin_derivate_x;
    ini_derivate_x = clock();
    if(VERBOSE) printf("   Computing the X-direction derivative.\n");
-   canny_port::forall(0, pixels, CANNY_LAMBDA(int pos) {
-      const int c = pos % cols;
+   canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
+      const int pos = r * cols + c;
       if(cols == 1){
          delta_x[pos] = 0;
       }
@@ -164,8 +164,8 @@ void derrivative_x_y(const chai::ManagedArray<short int>& smoothedim, int rows, 
    // }
    //
 
-   canny_port::forall(0, pixels, CANNY_LAMBDA(int pos) {
-      const int r = pos / cols;
+   canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
+      const int pos = r * cols + c;
       if(rows == 1){
          delta_y[pos] = 0;
       }

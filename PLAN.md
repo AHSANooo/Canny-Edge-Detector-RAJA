@@ -12,10 +12,11 @@
 4. **Correctness/Portability Cleanup:** Hardened binary PGM/PPM I/O, added parameter checks, fixed NMS zero-magnitude handling, initialized NMS output deterministically, and guarded small-image derivative borders.
 5. **Checkpoint 2:** Memory abstraction and portable CPU-loop conversion complete. Commit: `chai-umpire-integration`.
 
-## Phase 3: Optimized Convolution and Stencil Kernels
-1. **RAJA::kernel Implementation:** Use `RAJA::kernel` to express nested row-column iteration for Gaussian Smoothing and Sobel Gradient calculation. Apply the `RAJA::statement::Tile` policy for block sizes (e.g., 16x16 or 32x32).
-2. **LocalArray Optimization:** Within the convolution kernel, use `RAJA::LocalArray` to stage the image tile into shared memory. Ensure halos are correctly loaded.
-3. **Checkpoint 3:** Optimized convolution stages complete. Commit: `tiled-convolution-kernels`.
+## Phase 3: Optimized Convolution and Stencil Kernels (TILED KERNEL BASELINE COMPLETE)
+1. **RAJA::kernel Implementation:** Gaussian smoothing and first-derivative stencil passes now use a shared tiled 2D `RAJA::kernel` policy with 32x32 tiles. This preserves the separable Gaussian passes while exposing row-column loop structure for backend policy tuning.
+2. **Portable Tiling Policy:** The shared policy maps tile traversal to `RAJA::omp_parallel_for_exec` when OpenMP is enabled and falls back to `RAJA::seq_exec` otherwise, keeping the current C++ target portable.
+3. **LocalArray Optimization:** Deferred until the application source is compiled as a CUDA/HIP-capable translation unit. The current C++ target cannot safely use backend shared-memory policies, so this remains the first GPU-specific refinement before final Phase 3 closure.
+4. **Checkpoint 3a:** Tiled stencil kernel baseline complete. Commit: `tiled-stencil-kernel-baseline`.
 
 ## Phase 4: Non-Maximum Suppression and Double Thresholding
 1. **Angle Quantization:** Implement the quantization logic inside a RAJA lambda to streamline for GPU SIMT execution, minimizing branch divergence.

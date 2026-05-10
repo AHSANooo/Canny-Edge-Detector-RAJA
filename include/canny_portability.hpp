@@ -17,11 +17,27 @@
 
 namespace canny_port {
 
+constexpr int tile_size = 32;
+
 #if defined(RAJA_ENABLE_OPENMP)
 using exec_policy = RAJA::omp_parallel_for_exec;
+using tile_exec_policy = RAJA::omp_parallel_for_exec;
 #else
 using exec_policy = RAJA::seq_exec;
+using tile_exec_policy = RAJA::seq_exec;
 #endif
+
+using tiled_2d_kernel_policy = RAJA::KernelPolicy<
+   RAJA::statement::Tile<1, RAJA::tile_fixed<tile_size>, tile_exec_policy,
+      RAJA::statement::Tile<0, RAJA::tile_fixed<tile_size>, RAJA::seq_exec,
+         RAJA::statement::For<1, RAJA::seq_exec,
+            RAJA::statement::For<0, RAJA::seq_exec,
+               RAJA::statement::Lambda<0>
+            >
+         >
+      >
+   >
+>;
 
 inline RAJA::RangeSegment range(int begin, int end)
 {
@@ -78,6 +94,15 @@ template <typename Body>
 void forall(int begin, int end, Body&& body)
 {
    RAJA::forall<exec_policy>(range(begin, end), body);
+}
+
+template <typename Body>
+void kernel_2d(int rows, int cols, Body&& body)
+{
+   RAJA::kernel<tiled_2d_kernel_policy>(
+      RAJA::make_tuple(RAJA::TypedRangeSegment<int>(0, cols),
+                       RAJA::TypedRangeSegment<int>(0, rows)),
+      body);
 }
 
 } // namespace canny_port
