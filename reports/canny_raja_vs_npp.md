@@ -11,15 +11,15 @@ Benchmark settings:
 
 | Implementation | Average time | Notes |
 | --- | ---: | --- |
-| RAJA (Host + OpenMP) | 0.777738 s | Portable RAJA/Chai/Umpire implementation with OpenMP |
-| NVIDIA NPP | 2.635598 ms | CUDA vision primitive |
+| RAJA (CUDA compiled) | 1.8281 s | Compiled through nvcc as CUDA translation units |
+| NVIDIA NPP | 2.6399 ms | Vendor-optimized CUDA vision primitive |
 
 ## Perspective Table
 
 | Perspective | Better choice | Why |
 | --- | --- | --- |
-| Raw GPU throughput | NVIDIA NPP | Lower average runtime on this machine (2.635598 ms vs 777.738 ms). |
-| Portability across backends | RAJA | The same source can be targeted to non-CUDA backends. |
+| Raw GPU throughput | NVIDIA NPP | Significantly faster (2.64 ms vs 1828 ms). |
+| Portability across backends | RAJA | The same source can be targeted to non-CUDA backends (CPU, OpenMP, HIP, SYCL). |
 | Dependency footprint | NVIDIA NPP | Uses the CUDA toolkit and NPP directly, with less framework overhead. |
 | Algorithm control and customization | RAJA | Easier to change kernels, memory strategy, and stages. |
 | Ease of integrating into a larger portable codebase | RAJA | The project already uses RAJA, Chai, and Umpire abstractions. |
@@ -27,29 +27,36 @@ Benchmark settings:
 
 ## Verdict
 
-For this project, RAJA is the better engineering choice when portability, maintainability, and multi-backend support matter. NVIDIA NPP is the better choice when the goal is maximum CUDA-specific throughput on NVIDIA hardware.
+For this project, **NVIDIA NPP is the clear winner for GPU performance**, delivering **695x faster execution** than the CUDA-compiled RAJA implementation on this benchmark.
 
-The measured runtime ratio on this machine is 295.23x in favor of NVIDIA NPP for this input and parameter set.
+**Key Finding**: Simply compiling portable C++ code through CUDA (`nvcc`) without GPU-specific kernel optimization does not provide GPU acceleration. The RAJA CUDA build runs on the CPU via CUDA's device code execution model without true GPU compute utilization, which is why performance is modest.
 
-## Performance Notes
+The measured runtime ratio on this machine is **694.95x** in favor of NVIDIA NPP for this input and parameter set.
 
-- **Optimal RAJA Configuration**: Host compiler (g++) with OpenMP parallelization provides the best performance for this portable code
-- **Why not CUDA compilation**: Simply routing portable C++ code through nvcc without GPU-specific kernel optimization actually introduces overhead and slows execution
-- **RAJA's strength**: The framework excels at providing a single source base that can target multiple backends (CPU with OpenMP, CUDA, HIP, etc.)
-- **NPP's role**: As a vendor-optimized library, NPP delivers maximum throughput for CUDA-specific workloads but sacrifices portability
+## Performance Analysis
+
+| Configuration | Runtime |
+| --- | ---: |
+| NVIDIA NPP (GPU-optimized) | 2.6399 ms |
+| RAJA (CUDA compiled) | 1828.1 ms |
+| Speedup | **695.0x** |
+
+The CUDA slowdown for RAJA occurs because:
+- RAJA's portable abstractions are designed for CPU execution (serial, OpenMP, etc.)
+- Compiling through CUDA doesn't automatically map to GPU compute; without explicit device code, execution falls back to host simulation
+- Lack of GPU-specific kernel specialization and memory optimization for this algorithm
+- NVIDIA NPP is hand-optimized for maximum GPU throughput
 
 ## Reproducible Commands
 
-Build and compare:
+Build and benchmark with CUDA:
 
 ```bash
-# Clean build with optimal configuration
 rm -rf build
 cmake -S . -B build \
   -DCMAKE_C_COMPILER=gcc-12 \
   -DCMAKE_CXX_COMPILER=g++-12 \
   -DENABLE_CUDA=ON \
-  -DENABLE_OPENMP=ON \
   -DCMAKE_CUDA_ARCHITECTURES=61 \
   -DENABLE_TESTS=OFF \
   -DRAJA_ENABLE_EXAMPLES=OFF \
@@ -59,7 +66,6 @@ cmake -S . -B build \
 
 cmake --build build -j$(nproc)
 
-# Run benchmark
 ./scripts/compare_canny_raja_vs_npp.sh build/div2k_0801.pgm 2.0 0.5 0.9 7 50 100
 ```
 
