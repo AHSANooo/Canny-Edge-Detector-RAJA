@@ -4,30 +4,7 @@
 #define POSSIBLE_EDGE 128
 #define EDGE 0
 
-/*******************************************************************************
-* PROCEDURE: follow_edges
-* PURPOSE: This procedure edges is a recursive routine that traces edgs along
-* all paths whose magnitude values remain above some specifyable lower
-* threshhold.
-* NAME: Mike Heath
-* DATE: 2/15/96
-*******************************************************************************/
-void follow_edges(chai::ManagedArray<unsigned char>& edge, const chai::ManagedArray<short>& mag, int pos, short lowval,
-   int cols)
-{
-   int i;
-   int x[8] = {1,1,0,-1,-1,-1,0,1},
-       y[8] = {0,1,1,1,0,-1,-1,-1};
 
-   for(i=0;i<8;i++){
-      int next_pos = pos - y[i]*cols + x[i];
-
-      if((edge[next_pos] == POSSIBLE_EDGE) && (mag[next_pos] > lowval)){
-         edge[next_pos] = (unsigned char) EDGE;
-         follow_edges(edge, mag, next_pos, lowval, cols);
-      }
-   }
-}
 
 /*******************************************************************************
 * PROCEDURE: apply_hysteresis
@@ -170,18 +147,39 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
    });
 
    /****************************************************************************
-   * This loop looks for pixels above the highthreshold to locate edges and
-   * then calls follow_edges to continue the edge.
+   * Iterative Parallel Hysteresis Connectivity Analysis
+   * This launches a promotion kernel repeatedly within a while loop on the host
+   * until the "change" flag remains zero.
    ****************************************************************************/
    clock_t ini_hyst_fiveth_for,fin_hyst_fiveth_for;
    ini_hyst_fiveth_for = clock();
 
-   for(r=0,pos=0;r<rows;r++){
-      for(c=0;c<cols;c++,pos++){
-	 if(edge[pos] == EDGE){
-            follow_edges(edge, mag, pos, lowthreshold, cols);
-	 }
-      }
+   chai::ManagedArray<int> changes = canny_port::make_work_array<int>(1);
+   int h_changes = 1;
+
+   while (h_changes > 0) {
+      changes[0] = 0;
+      canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+          int r = idx / cols;
+          int c = idx % cols;
+          if(r == 0 || r == rows - 1 || c == 0 || c == cols - 1) return;
+
+          if(edge[idx] == POSSIBLE_EDGE && mag[idx] > lowthreshold) {
+             if(edge[idx - cols - 1] == EDGE ||
+                edge[idx - cols] == EDGE ||
+                edge[idx - cols + 1] == EDGE ||
+                edge[idx - 1] == EDGE ||
+                edge[idx + 1] == EDGE ||
+                edge[idx + cols - 1] == EDGE ||
+                edge[idx + cols] == EDGE ||
+                edge[idx + cols + 1] == EDGE) {
+                
+                edge[idx] = EDGE;
+                RAJA::atomicAdd<RAJA::auto_atomic>(&changes[0], 1);
+             }
+          }
+      });
+      h_changes = changes[0];
    }
 
    fin_hyst_fiveth_for = clock();

@@ -24,7 +24,7 @@
 3. **Verification:** Phase 4 outputs are byte-identical to the Phase 3 tiled-kernel baseline for generated black, vertical-step, and square PGM fixtures.
 4. **Checkpoint 4:** NMS and thresholding verification complete. Commit: `nms-thresholding-raja`.
 
-## Phase 5: Parallel Hysteresis and Connectivity Analysis
+## Phase 5: Parallel Hysteresis and Connectivity Analysis (COMPLETED)
 1. **Promotion Kernel:** Develop a `RAJA::forall` kernel that checks the 8-neighbor connectivity of each weak pixel. Use `RAJA::atomicAdd` to update a global "change" flag.
 2. **Iterative Convergence:** Launch the promotion kernel repeatedly within a while loop on the host until the "change" flag remains zero.
 3. **Checkpoint 5:** Parallel hysteresis connectivity complete. Commit: `parallel-hysteresis-convergence`.
