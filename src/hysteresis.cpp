@@ -20,7 +20,7 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
     printf("\n==================== Appy_Hysteresis ===================\n" );
     clock_t ini_hyst,fin_hyst;
     ini_hyst = clock();
-   int r, c, pos, numedges, highcount, lowthreshold, highthreshold,
+   int r, numedges, highcount, lowthreshold, highthreshold,
        hist[32768];
    short int maximum_mag = 0;
    const int pixels = rows * cols;
@@ -38,43 +38,45 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
 
    fin_hyst_first_for = clock();
    double secs_hyst_first_for = (double)(fin_hyst_first_for - ini_hyst_first_for) / CLOCKS_PER_SEC;
-   printf("Tiempo primer bloque serial: \t\t%.5g	segundos\n", secs_hyst_first_for);
+   printf("Tiempo primer bloque serial: \t\t%.5g\tsegundos\n", secs_hyst_first_for);
 
 
    if(rows > 0 && cols > 0){
-      for(r=0,pos=0;r<rows;r++,pos+=cols){
-         edge[pos] = NOEDGE;
-         edge[pos+cols-1] = NOEDGE;
-      }
-      pos = (rows-1) * cols;
-      for(c=0;c<cols;c++,pos++){
-         edge[c] = NOEDGE;
-         edge[pos] = NOEDGE;
-      }
+      canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
+         if(r == 0 || r == rows - 1 || c == 0 || c == cols - 1){
+            edge[r * cols + c] = NOEDGE;
+         }
+      });
    }
 
    /****************************************************************************
    * Compute the histogram of the magnitude image. Then use the histogram to
    * compute hysteresis thresholds.
    ****************************************************************************/
-   for(r=0;r<32768;r++) hist[r] = 0;
+   chai::ManagedArray<int> d_hist = canny_port::make_work_array<int>(32768);
+   canny_port::forall(0, 32768, CANNY_LAMBDA(int i) {
+      d_hist[i] = 0;
+   });
 
    clock_t ini_hyst_fourth_for,fin_hyst_fourth_for;
    ini_hyst_fourth_for = clock();
 
-   for(r=0,pos=0;r<rows;r++){
-      for(c=0;c<cols;c++,pos++){
-	 if(nms[pos] == POSSIBLE_EDGE){
-            int bin = mag[pos];
-            if(bin < 0) bin = 0;
-            if(bin > 32767) bin = 32767;
-            hist[bin]++;
-         }
+   canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+      if(nms[idx] == POSSIBLE_EDGE){
+         int bin = mag[idx];
+         if(bin < 0) bin = 0;
+         if(bin > 32767) bin = 32767;
+         RAJA::atomicAdd<RAJA::auto_atomic>(&d_hist[bin], 1);
       }
-   }
+   });
+
+   d_hist.move(chai::CPU);
+   for(r = 0; r < 32768; r++) hist[r] = d_hist[r];
+   d_hist.free();
+
    fin_hyst_fourth_for = clock();
    double secs_hyst_fourth_for = (double)(fin_hyst_fourth_for - ini_hyst_fourth_for) / CLOCKS_PER_SEC;
-   printf("Tiempo segundo bloque serial: \t\t%.5g	segundos\n", secs_hyst_fourth_for);
+   printf("Tiempo segundo bloque serial: \t\t%.5g\tsegundos\n", secs_hyst_fourth_for);
    /****************************************************************************
    * Compute the number of pixels that passed the nonmaximal suppression.
    ****************************************************************************/
@@ -147,44 +149,37 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
    });
 
    /****************************************************************************
-   * Iterative Parallel Hysteresis Connectivity Analysis
-   * This launches a promotion kernel repeatedly within a while loop on the host
-   * until the "change" flag remains zero.
+   * Fixed-pass hysteresis connectivity analysis to avoid host-driven iterations.
    ****************************************************************************/
    clock_t ini_hyst_fiveth_for,fin_hyst_fiveth_for;
    ini_hyst_fiveth_for = clock();
 
-   chai::ManagedArray<int> changes = canny_port::make_work_array<int>(1);
-   int h_changes = 1;
-
-   while (h_changes > 0) {
-      changes[0] = 0;
+   const int hysteresis_passes = 4;
+   for(int pass = 0; pass < hysteresis_passes; ++pass){
       canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
-          int r = idx / cols;
-          int c = idx % cols;
-          if(r == 0 || r == rows - 1 || c == 0 || c == cols - 1) return;
+         int r = idx / cols;
+         int c = idx % cols;
+         if(r == 0 || r == rows - 1 || c == 0 || c == cols - 1) return;
 
-          if(edge[idx] == POSSIBLE_EDGE && mag[idx] > lowthreshold) {
-             if(edge[idx - cols - 1] == EDGE ||
-                edge[idx - cols] == EDGE ||
-                edge[idx - cols + 1] == EDGE ||
-                edge[idx - 1] == EDGE ||
-                edge[idx + 1] == EDGE ||
-                edge[idx + cols - 1] == EDGE ||
-                edge[idx + cols] == EDGE ||
-                edge[idx + cols + 1] == EDGE) {
-                
-                edge[idx] = EDGE;
-                RAJA::atomicAdd<RAJA::auto_atomic>(&changes[0], 1);
-             }
-          }
+         if(edge[idx] == POSSIBLE_EDGE && mag[idx] > lowthreshold) {
+            if(edge[idx - cols - 1] == EDGE ||
+               edge[idx - cols] == EDGE ||
+               edge[idx - cols + 1] == EDGE ||
+               edge[idx - 1] == EDGE ||
+               edge[idx + 1] == EDGE ||
+               edge[idx + cols - 1] == EDGE ||
+               edge[idx + cols] == EDGE ||
+               edge[idx + cols + 1] == EDGE) {
+
+               edge[idx] = EDGE;
+            }
+         }
       });
-      h_changes = changes[0];
    }
 
    fin_hyst_fiveth_for = clock();
    double secs_hyst_fiveth_for = (double)(fin_hyst_fiveth_for - ini_hyst_fiveth_for) / CLOCKS_PER_SEC;
-   printf("Tiempo tercer bloque serial: \t\t%.5g	segundos\n", secs_hyst_fiveth_for);
+   printf("Tiempo tercer bloque serial: \t\t%.5g\tsegundos\n", secs_hyst_fiveth_for);
    /****************************************************************************
    * Set all the remaining possible edges to non-edges.
    ****************************************************************************/

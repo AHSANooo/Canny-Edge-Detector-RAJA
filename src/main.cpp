@@ -200,6 +200,7 @@ int main(int argc, char *argv[])
    // sprintf(outfilename, "%s_s_%3.2f_l_%3.2f_h_%3.2f.pgm", infilename,
    //    sigma, tlow, thigh);
    if(VERBOSE) printf("Writing the edge iname in the file %s.\n", outfilename);
+   edge.move(chai::CPU);
    if(write_pgm_image(outfilename, edge, rows, cols, "", 255) == 0){
       fprintf(stderr, "Error writing the edge image, %s.\n", outfilename);
       exit(1);
@@ -306,6 +307,7 @@ void canny(const chai::ManagedArray<unsigned char>& image, int rows, int cols, f
          fprintf(stderr, "Error opening the file %s for writing.\n", fname);
          exit(1);
       }
+      dir_radians.move(chai::CPU);
       fwrite(dir_radians.data(chai::ExecutionSpace::CPU), sizeof(float), rows*cols, fpdir);
       fclose(fpdir);
       dir_radians.free();
@@ -341,7 +343,7 @@ void canny(const chai::ManagedArray<unsigned char>& image, int rows, int cols, f
    * Use hysteresis to mark the edge pixels.
    ****************************************************************************/
    if(VERBOSE) printf("Doing hysteresis thresholding.\n");
-   edge = canny_port::make_host_array<unsigned char>(rows*cols);
+   edge = canny_port::make_work_array<unsigned char>(rows*cols);
 
    stage_timer.reset();
    stage_timer.start();

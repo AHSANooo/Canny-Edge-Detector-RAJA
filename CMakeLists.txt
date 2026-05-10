@@ -4,6 +4,16 @@ project(CannyEdgeDetector LANGUAGES CXX C)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Optional CUDA support
+option(CANNY_ENABLE_CUDA "Enable CUDA backend for RAJA/CHAI/Umpire" OFF)
+if(CANNY_ENABLE_CUDA)
+    enable_language(CUDA)
+    set(RAJA_ENABLE_CUDA ON CACHE BOOL "" FORCE)
+    set(CHAI_ENABLE_CUDA ON CACHE BOOL "" FORCE)
+    set(UMPIRE_ENABLE_CUDA ON CACHE BOOL "" FORCE)
+    set(ENABLE_CUDA ON CACHE BOOL "" FORCE)
+endif()
+
 # Configure CUDA architectures if specified
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES 61)

@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <initializer_list>
+#include <utility>
 
 #if defined(RAJA_LAMBDA)
 #define CANNY_LAMBDA RAJA_LAMBDA
@@ -19,7 +20,11 @@ namespace canny_port {
 
 constexpr int tile_size = 32;
 
-#if defined(RAJA_ENABLE_OPENMP)
+#if defined(RAJA_ENABLE_CUDA)
+constexpr int cuda_block_size = 256;
+using exec_policy = RAJA::cuda_exec<cuda_block_size>;
+using tile_exec_policy = exec_policy;
+#elif defined(RAJA_ENABLE_OPENMP)
 using exec_policy = RAJA::omp_parallel_for_exec;
 using tile_exec_policy = RAJA::omp_parallel_for_exec;
 #else
@@ -99,10 +104,20 @@ void forall(int begin, int end, Body&& body)
 template <typename Body>
 void kernel_2d(int rows, int cols, Body&& body)
 {
+#if defined(RAJA_ENABLE_CUDA)
+   const int total = rows * cols;
+   auto body_copy = std::forward<Body>(body);
+   RAJA::forall<exec_policy>(range(0, total), CANNY_LAMBDA(int idx) {
+      const int r = idx / cols;
+      const int c = idx % cols;
+      body_copy(c, r);
+   });
+#else
    RAJA::kernel<tiled_2d_kernel_policy>(
       RAJA::make_tuple(RAJA::TypedRangeSegment<int>(0, cols),
                        RAJA::TypedRangeSegment<int>(0, rows)),
       body);
+#endif
 }
 
 } // namespace canny_port
