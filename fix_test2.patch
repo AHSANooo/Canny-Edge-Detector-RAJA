@@ -1,0 +1,15 @@
+--- include/canny_portability.hpp
++++ include/canny_portability.hpp
+@@ -107,6 +107,13 @@
+    return make_host_array<T>(size);
+ #endif
+ }
+
++#if defined(RAJA_ENABLE_CUDA)
++   using atomic_policy = RAJA::cuda_atomic;
++#else
++   using atomic_policy = RAJA::seq_atomic;
++#endif
++
+ template <typename Body>
+ void forall(int begin, int end, Body&& body)
