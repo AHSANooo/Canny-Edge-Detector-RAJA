@@ -66,7 +66,7 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
          int bin = mag[idx];
          if(bin < 0) bin = 0;
          if(bin > 32767) bin = 32767;
-         RAJA::atomicAdd<RAJA::auto_atomic>(&d_hist[bin], 1);
+         RAJA::atomicAdd<RAJA::cuda_atomic>(&d_hist[bin], 1);
       }
    });
 

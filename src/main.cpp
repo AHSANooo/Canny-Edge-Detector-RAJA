@@ -15,6 +15,7 @@
 #include "nms.hpp"
 #include "nms.hpp"
 #include "hysteresis.hpp"
+#include "canny_portability.hpp"
 #include "RAJA/util/Timer.hpp"
 
 #if defined(RAJA_ENABLE_CUDA_NEEDS_LINKING_WHICH_IS_NOT_SET_UP)
@@ -162,6 +163,13 @@ int main(int argc, char *argv[])
       if(i > 0) command_line += " ";
       command_line += argv[i];
    }
+
+   /****************************************************************************
+   * Warm up GPU / Unified Memory Transfer
+   ****************************************************************************/
+   canny_port::forall(0, rows * cols, CANNY_LAMBDA(int idx) {
+       (void)image[idx];
+   });
 
    /****************************************************************************
    * Perform the edge detection. All of the work takes place here.

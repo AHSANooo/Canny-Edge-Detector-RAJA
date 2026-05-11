@@ -72,7 +72,7 @@ int read_pgm_image(const char *infilename, chai::ManagedArray<unsigned char>& im
    /***************************************************************************
    * Allocate memory to store the image then read the image from the file.
    ***************************************************************************/
-   image = canny_port::make_host_array<unsigned char>((*rows)*(*cols));
+   image = canny_port::make_work_array<unsigned char>((*rows)*(*cols));
 
    if(static_cast<size_t>(*rows) != fread(image.data(chai::ExecutionSpace::CPU), (*cols), (*rows), fp)){
       fprintf(stderr, "Error reading the image data in read_pgm_image().\n");
@@ -80,6 +80,10 @@ int read_pgm_image(const char *infilename, chai::ManagedArray<unsigned char>& im
       image.free();
       return(0);
    }
+   
+#if defined(CHAI_ENABLE_CUDA) || defined(CHAI_ENABLE_HIP)
+   image.registerTouch(chai::ExecutionSpace::CPU);
+#endif
 
    if(fp != stdin) fclose(fp);
    return(1);

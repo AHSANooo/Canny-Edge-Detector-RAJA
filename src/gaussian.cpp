@@ -103,7 +103,7 @@ void make_gaussian_kernel(float sigma, chai::ManagedArray<float>& kernel, int *w
    center = (*windowsize) / 2;
 
    if(VERBOSE) printf("      The kernel has %d elements.\n", *windowsize);
-   kernel = canny_port::make_host_array<float>(*windowsize);
+   kernel = canny_port::make_work_array<float>(*windowsize);
 
    for(i=0;i<(*windowsize);i++){
       x = (float)(i - center);
@@ -113,6 +113,10 @@ void make_gaussian_kernel(float sigma, chai::ManagedArray<float>& kernel, int *w
    }
 
    for(i=0;i<(*windowsize);i++) kernel[i] /= sum;
+
+#if defined(CHAI_ENABLE_CUDA) || defined(CHAI_ENABLE_HIP)
+   kernel.registerTouch(chai::ExecutionSpace::CPU);
+#endif
 
    if(VERBOSE){
       printf("The filter coefficients are:\n");

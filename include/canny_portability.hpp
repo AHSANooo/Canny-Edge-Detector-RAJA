@@ -104,15 +104,14 @@ void forall(int begin, int end, Body&& body)
 }
 
 template <typename Body>
-void kernel_2d(int rows, int cols, Body&& body)
+void kernel_2d(int rows, int cols, Body body)
 {
 #if defined(RAJA_ENABLE_CUDA)
    const int total = rows * cols;
-   auto body_copy = std::forward<Body>(body);
-   RAJA::forall<exec_policy>(range(0, total), CANNY_LAMBDA(int idx) {
+   RAJA::forall<exec_policy>(range(0, total), [=] __device__ (int idx) {
       const int r = idx / cols;
       const int c = idx % cols;
-      body_copy(c, r);
+      body(c, r);
    });
 #else
    RAJA::kernel<tiled_2d_kernel_policy>(
