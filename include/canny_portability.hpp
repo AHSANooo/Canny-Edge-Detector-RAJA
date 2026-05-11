@@ -10,7 +10,9 @@
 #include <initializer_list>
 #include <utility>
 
-#if defined(RAJA_LAMBDA)
+#if defined(RAJA_ENABLE_CUDA)
+#define CANNY_LAMBDA [=] __host__ __device__
+#elif defined(RAJA_LAMBDA)
 #define CANNY_LAMBDA RAJA_LAMBDA
 #else
 #define CANNY_LAMBDA [=]
