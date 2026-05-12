@@ -1,4 +1,5 @@
 #include "hysteresis.hpp"
+#include <utility>
 #define VERBOSE 0
 #define NOEDGE 255
 #define POSSIBLE_EDGE 128
@@ -66,7 +67,7 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
          int bin = mag[idx];
          if(bin < 0) bin = 0;
          if(bin > 32767) bin = 32767;
-         RAJA::atomicAdd<RAJA::cuda_atomic>(&d_hist[bin], 1);
+         RAJA::atomicAdd<RAJA::auto_atomic>(&d_hist[bin], 1);
       }
    });
 
@@ -149,37 +150,116 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
    });
 
    /****************************************************************************
-   * Fixed-pass hysteresis connectivity analysis to avoid host-driven iterations.
+   * Parallel connected-components labeling for hysteresis.
    ****************************************************************************/
    clock_t ini_hyst_fiveth_for,fin_hyst_fiveth_for;
    ini_hyst_fiveth_for = clock();
 
-   const int hysteresis_passes = 4;
-   for(int pass = 0; pass < hysteresis_passes; ++pass){
+   chai::ManagedArray<int> labels = canny_port::make_work_array<int>(pixels);
+   chai::ManagedArray<int> next_labels = canny_port::make_work_array<int>(pixels);
+   chai::ManagedArray<int> strong = canny_port::make_work_array<int>(pixels);
+
+   canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+      const int label = (edge[idx] == NOEDGE) ? -1 : idx;
+      labels[idx] = label;
+      next_labels[idx] = label;
+      strong[idx] = 0;
+   });
+
+#if defined(RAJA_ENABLE_CUDA)
+   using reduce_policy = RAJA::cuda_reduce;
+#elif defined(RAJA_ENABLE_OPENMP)
+   using reduce_policy = RAJA::omp_reduce;
+#else
+   using reduce_policy = RAJA::seq_reduce;
+#endif
+
+   const int max_iters = rows + cols;
+   for(int iter = 0; iter < max_iters; ++iter){
+      RAJA::ReduceSum<reduce_policy, int> changes(0);
       canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+         int label = labels[idx];
+         if(label < 0){
+            next_labels[idx] = -1;
+            return;
+         }
+
          int r = idx / cols;
          int c = idx % cols;
-         if(r == 0 || r == rows - 1 || c == 0 || c == cols - 1) return;
+         int min_label = label;
 
-         if(edge[idx] == POSSIBLE_EDGE && mag[idx] > lowthreshold) {
-            if(edge[idx - cols - 1] == EDGE ||
-               edge[idx - cols] == EDGE ||
-               edge[idx - cols + 1] == EDGE ||
-               edge[idx - 1] == EDGE ||
-               edge[idx + 1] == EDGE ||
-               edge[idx + cols - 1] == EDGE ||
-               edge[idx + cols] == EDGE ||
-               edge[idx + cols + 1] == EDGE) {
-
-               edge[idx] = EDGE;
+         if(r > 0){
+            const int up = idx - cols;
+            if(labels[up] >= 0 && labels[up] < min_label) min_label = labels[up];
+            if(c > 0){
+               const int up_left = up - 1;
+               if(labels[up_left] >= 0 && labels[up_left] < min_label) min_label = labels[up_left];
+            }
+            if(c + 1 < cols){
+               const int up_right = up + 1;
+               if(labels[up_right] >= 0 && labels[up_right] < min_label) min_label = labels[up_right];
             }
          }
+         if(c > 0){
+            const int left = idx - 1;
+            if(labels[left] >= 0 && labels[left] < min_label) min_label = labels[left];
+         }
+         if(c + 1 < cols){
+            const int right = idx + 1;
+            if(labels[right] >= 0 && labels[right] < min_label) min_label = labels[right];
+         }
+         if(r + 1 < rows){
+            const int down = idx + cols;
+            if(labels[down] >= 0 && labels[down] < min_label) min_label = labels[down];
+            if(c > 0){
+               const int down_left = down - 1;
+               if(labels[down_left] >= 0 && labels[down_left] < min_label) min_label = labels[down_left];
+            }
+            if(c + 1 < cols){
+               const int down_right = down + 1;
+               if(labels[down_right] >= 0 && labels[down_right] < min_label) min_label = labels[down_right];
+            }
+         }
+
+         next_labels[idx] = min_label;
+         if(min_label != label){
+            changes += 1;
+         }
       });
+
+      if(changes.get() == 0){
+         break;
+      }
+
+      std::swap(labels, next_labels);
    }
+
+   canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+      if(edge[idx] == EDGE){
+         const int label = labels[idx];
+         if(label >= 0){
+            RAJA::atomicAdd<RAJA::auto_atomic>(&strong[label], 1);
+         }
+      }
+   });
+
+   canny_port::forall(0, pixels, CANNY_LAMBDA(int idx) {
+      const int label = labels[idx];
+      if(label >= 0 && strong[label] > 0){
+         edge[idx] = EDGE;
+      } else {
+         edge[idx] = NOEDGE;
+      }
+   });
+
+   labels.free();
+   next_labels.free();
+   strong.free();
 
    fin_hyst_fiveth_for = clock();
    double secs_hyst_fiveth_for = (double)(fin_hyst_fiveth_for - ini_hyst_fiveth_for) / CLOCKS_PER_SEC;
    printf("Tiempo tercer bloque serial: \t\t%.5g\tsegundos\n", secs_hyst_fiveth_for);
+
    /****************************************************************************
    * Set all the remaining possible edges to non-edges.
    ****************************************************************************/
@@ -190,7 +270,7 @@ void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::Mana
    });
    fin_hyst_sixth_for = clock();
    double secs_hyst_sixth_for = (double)(fin_hyst_sixth_for - ini_hyst_sixth_for) / CLOCKS_PER_SEC;
-   printf("Tiempo cuarto bloque serial: \t\t%.5g	segundos\n", secs_hyst_sixth_for);
+   printf("Tiempo cuarto bloque serial: \t\t%.5g\tsegundos\n", secs_hyst_sixth_for);
 
    fin_hyst = clock();
    double secs_hyst = (double)(fin_hyst - ini_hyst) / CLOCKS_PER_SEC;
