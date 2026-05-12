@@ -43,164 +43,47 @@ void non_max_supp(const chai::ManagedArray<short>& mag, const chai::ManagedArray
             return;
          }
 
-         short z1,z2;
-         const short gx = gradx[pos];
-         short gy = grady[pos];
-         float mag1 = 0.0f;
-         float mag2 = 0.0f;
-         const float xperp = -gx / ((float)m00);
-         const float yperp = gy / ((float)m00);
+         const int gx = static_cast<int>(gradx[pos]);
+         const int gy = static_cast<int>(grady[pos]);
+         const int agx = (gx >= 0) ? gx : -gx;
+         const int agy = (gy >= 0) ? gy : -gy;
 
-         if(gx >= 0){
-            if(gy >= 0){
-                    if (gx >= gy)
-                    {
-                        /* 111 */
-                        /* Left point */
-                        z1 = mag[pos - 1];
-                        z2 = mag[pos - ncols - 1];
+         int mag1 = 0;
+         int mag2 = 0;
 
-                        mag1 = (m00 - z1)*xperp + (z2 - z1)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos + 1];
-                        z2 = mag[pos + ncols + 1];
-
-                        mag2 = (m00 - z1)*xperp + (z2 - z1)*yperp;
-                    }
-                    else
-                    {
-                        /* 110 */
-                        /* Left point */
-                        z1 = mag[pos - ncols];
-                        z2 = mag[pos - ncols - 1];
-
-                        mag1 = (z1 - z2)*xperp + (z1 - m00)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos + ncols];
-                        z2 = mag[pos + ncols + 1];
-
-                        mag2 = (z1 - z2)*xperp + (z1 - m00)*yperp;
-                    }
-                }
-                else
-                {
-                    if (gx >= -gy)
-                    {
-                        /* 101 */
-                        /* Left point */
-                        z1 = mag[pos - 1];
-                        z2 = mag[pos + ncols - 1];
-
-                        mag1 = (m00 - z1)*xperp + (z1 - z2)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos + 1];
-                        z2 = mag[pos - ncols + 1];
-
-                        mag2 = (m00 - z1)*xperp + (z1 - z2)*yperp;
-                    }
-                    else
-                    {
-                        /* 100 */
-                        /* Left point */
-                        z1 = mag[pos + ncols];
-                        z2 = mag[pos + ncols - 1];
-
-                        mag1 = (z1 - z2)*xperp + (m00 - z1)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos - ncols];
-                        z2 = mag[pos - ncols + 1];
-
-                        mag2 = (z1 - z2)*xperp  + (m00 - z1)*yperp;
-                    }
-                }
+         if(agx >= agy){
+            if(agy * 2 <= agx){
+               mag1 = mag[pos - 1];
+               mag2 = mag[pos + 1];
+            } else {
+               if((gx >= 0 && gy >= 0) || (gx < 0 && gy < 0)){
+                  mag1 = mag[pos - ncols - 1];
+                  mag2 = mag[pos + ncols + 1];
+               } else {
+                  mag1 = mag[pos - ncols + 1];
+                  mag2 = mag[pos + ncols - 1];
+               }
             }
-            else
-            {
-                if (gy >= 0)
-                {
-                    if (-gx >= gy)
-                    {
-                        /* 011 */
-                        /* Left point */
-                        z1 = mag[pos + 1];
-                        z2 = mag[pos - ncols + 1];
-
-                        mag1 = (z1 - m00)*xperp + (z2 - z1)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos - 1];
-                        z2 = mag[pos + ncols - 1];
-
-                        mag2 = (z1 - m00)*xperp + (z2 - z1)*yperp;
-                    }
-                    else
-                    {
-                        /* 010 */
-                        /* Left point */
-                        z1 = mag[pos - ncols];
-                        z2 = mag[pos - ncols + 1];
-
-                        mag1 = (z2 - z1)*xperp + (z1 - m00)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos + ncols];
-                        z2 = mag[pos + ncols - 1];
-
-                        mag2 = (z2 - z1)*xperp + (z1 - m00)*yperp;
-                    }
-                }
-                else
-                {
-                    if (-gx > -gy)
-                    {
-                        /* 001 */
-                        /* Left point */
-                        z1 = mag[pos + 1];
-                        z2 = mag[pos + ncols + 1];
-
-                        mag1 = (z1 - m00)*xperp + (z1 - z2)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos - 1];
-                        z2 = mag[pos - ncols - 1];
-
-                        mag2 = (z1 - m00)*xperp + (z1 - z2)*yperp;
-                    }
-                    else
-                    {
-                        /* 000 */
-                        /* Left point */
-                        z1 = mag[pos + ncols];
-                        z2 = mag[pos + ncols + 1];
-
-                        mag1 = (z2 - z1)*xperp + (m00 - z1)*yperp;
-
-                        /* Right point */
-                        z1 = mag[pos - ncols];
-                        z2 = mag[pos - ncols - 1];
-
-                        mag2 = (z2 - z1)*xperp + (m00 - z1)*yperp;
-                    }
-                }
+         } else {
+            if(agx * 2 <= agy){
+               mag1 = mag[pos - ncols];
+               mag2 = mag[pos + ncols];
+            } else {
+               if((gx >= 0 && gy >= 0) || (gx < 0 && gy < 0)){
+                  mag1 = mag[pos - ncols - 1];
+                  mag2 = mag[pos + ncols + 1];
+               } else {
+                  mag1 = mag[pos - ncols + 1];
+                  mag2 = mag[pos + ncols - 1];
+               }
             }
+         }
 
-            /* Now determine if the current point is a maximum point */
-
-            if ((mag1 > 0.0) || (mag2 > 0.0))
-            {
-                result[pos] = (unsigned char) NOEDGE;
-            }
-            else
-            {
-                if (mag2 == 0.0)
-                    result[pos] = (unsigned char) NOEDGE;
-                else
-                    result[pos] = (unsigned char) POSSIBLE_EDGE;
-            }
+         if(m00 >= mag1 && m00 >= mag2){
+            result[pos] = (unsigned char) POSSIBLE_EDGE;
+         } else {
+            result[pos] = (unsigned char) NOEDGE;
+         }
    });
     fin_non_max = clock();
     double secs_non_max = (double)(fin_non_max - ini_non_max) / CLOCKS_PER_SEC;
