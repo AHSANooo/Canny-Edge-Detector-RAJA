@@ -1,5 +1,4 @@
 #include "derivative.hpp"
-#include <cmath>
 #define VERBOSE 0
 
 /*******************************************************************************
@@ -17,25 +16,33 @@
 * The resulting angle is in radians measured counterclockwise from the
 * xdirection. The angle points "up the gradient".
 *******************************************************************************/
-void radian_direction(const chai::ManagedArray<short int>& delta_x, const chai::ManagedArray<short int>& delta_y, int rows,
-    int cols, chai::ManagedArray<float>& dir_radians, int xdirtag, int ydirtag)
+void radian_direction(short int *delta_x, short int *delta_y, int rows,
+    int cols, float **dir_radians, int xdirtag, int ydirtag)
 {
-   const int pixels = rows * cols;
+   int r, c, pos;
+   float *dirim=NULL;
+   double dx, dy;
 
    /****************************************************************************
    * Allocate an image to store the direction of the gradient.
    ****************************************************************************/
-   dir_radians = canny_port::make_work_array<float>(pixels);
+   if((dirim = (float *) calloc(rows*cols, sizeof(float))) == NULL){
+      fprintf(stderr, "Error allocating the gradient direction image.\n");
+      exit(1);
+   }
+   *dir_radians = dirim;
 
-   canny_port::forall(0, pixels, CANNY_LAMBDA(int pos) {
-      double dx = (double)delta_x[pos];
-      double dy = (double)delta_y[pos];
+   for(r=0,pos=0;r<rows;r++){
+      for(c=0;c<cols;c++,pos++){
+         dx = (double)delta_x[pos];
+         dy = (double)delta_y[pos];
 
-      if(xdirtag == 1) dx = -dx;
-      if(ydirtag == -1) dy = -dy;
+         if(xdirtag == 1) dx = -dx;
+         if(ydirtag == -1) dy = -dy;
 
-      dir_radians[pos] = (float)angle_radians(dx, dy);
-   });
+         dirim[pos] = (float)angle_radians(dx, dy);
+      }
+   }
 }
 
 /*******************************************************************************
@@ -72,21 +79,26 @@ double angle_radians(double x, double y)
 * NAME: Mike Heath
 * DATE: 2/15/96
 *******************************************************************************/
-void magnitude_x_y(const chai::ManagedArray<short int>& delta_x, const chai::ManagedArray<short int>& delta_y, int rows, int cols,
-        chai::ManagedArray<short int>& magnitude)
+void magnitude_x_y(short int *delta_x, short int *delta_y, int rows, int cols,
+        short int **magnitude)
 {
-   const int pixels = rows * cols;
+   int r, c, pos, sq1, sq2;
 
    /****************************************************************************
    * Allocate an image to store the magnitude of the gradient.
    ****************************************************************************/
-   magnitude = canny_port::make_work_array<short int>(pixels);
+   if((*magnitude = (short *) calloc(rows*cols, sizeof(short))) == NULL){
+      fprintf(stderr, "Error allocating the magnitude image.\n");
+      exit(1);
+   }
 
-   canny_port::forall(0, pixels, CANNY_LAMBDA(int pos) {
-      const int sq1 = (int)delta_x[pos] * (int)delta_x[pos];
-      const int sq2 = (int)delta_y[pos] * (int)delta_y[pos];
-      magnitude[pos] = (short)(0.5f + sqrtf((float)sq1 + (float)sq2));
-   });
+   for(r=0,pos=0;r<rows;r++){
+      for(c=0;c<cols;c++,pos++){
+         sq1 = (int)delta_x[pos] * (int)delta_x[pos];
+         sq2 = (int)delta_y[pos] * (int)delta_y[pos];
+         (*magnitude)[pos] = (short)(0.5 + sqrt((float)sq1 + (float)sq2));
+      }
+   }
 
 }
 
@@ -102,22 +114,24 @@ void magnitude_x_y(const chai::ManagedArray<short int>& delta_x, const chai::Man
 * NAME: Mike Heath
 * DATE: 2/15/96
 *******************************************************************************/
-void derrivative_x_y(const chai::ManagedArray<short int>& smoothedim, int rows, int cols,
-        chai::ManagedArray<short int>& delta_x, chai::ManagedArray<short int>& delta_y)
+void derrivative_x_y(short int *smoothedim, int rows, int cols,
+        short int **delta_x, short int **delta_y)
 {
     printf("\n===================== Derivate_x_y =====================\n");
+   int r, c, pos;
    clock_t ini_derivate,fin_derivate;
    ini_derivate = clock();
-   const int pixels = rows * cols;
 
    /****************************************************************************
    * Allocate images to store the derivatives.
    ****************************************************************************/
-   delta_x = canny_port::make_work_array<short int>(pixels);
-   delta_y = canny_port::make_work_array<short int>(pixels);
-
-   if(rows <= 0 || cols <= 0){
-      return;
+   if(((*delta_x) = (short *) calloc(rows*cols, sizeof(short))) == NULL){
+      fprintf(stderr, "Error allocating the delta_x image.\n");
+      exit(1);
+   }
+   if(((*delta_y) = (short *) calloc(rows*cols, sizeof(short))) == NULL){
+      fprintf(stderr, "Error allocating the delta_x image.\n");
+      exit(1);
    }
 
    /****************************************************************************
@@ -127,21 +141,15 @@ void derrivative_x_y(const chai::ManagedArray<short int>& smoothedim, int rows, 
    clock_t ini_derivate_x, fin_derivate_x;
    ini_derivate_x = clock();
    if(VERBOSE) printf("   Computing the X-direction derivative.\n");
-   canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
-      const int pos = r * cols + c;
-      if(cols == 1){
-         delta_x[pos] = 0;
+   for(r=0;r<rows;r++){
+      pos = r * cols;
+      (*delta_x)[pos] = smoothedim[pos+1] - smoothedim[pos];
+      pos++;
+      for(c=1;c<(cols-1);c++,pos++){
+         (*delta_x)[pos] = smoothedim[pos+1] - smoothedim[pos-1];
       }
-      else if(c == 0){
-         delta_x[pos] = smoothedim[pos + 1] - smoothedim[pos];
-      }
-      else if(c == cols - 1){
-         delta_x[pos] = smoothedim[pos] - smoothedim[pos - 1];
-      }
-      else{
-         delta_x[pos] = smoothedim[pos + 1] - smoothedim[pos - 1];
-      }
-   });
+      (*delta_x)[pos] = smoothedim[pos] - smoothedim[pos-1];
+   }
    fin_derivate_x = clock();
    double secs_derivate_x = (double)(fin_derivate_x - ini_derivate_x) / CLOCKS_PER_SEC;
    printf("Tiempo primer bloque serial: \t\t%.5g	segundos\n", secs_derivate_x);
@@ -155,30 +163,21 @@ void derrivative_x_y(const chai::ManagedArray<short int>& smoothedim, int rows, 
    if(VERBOSE) printf("   Computing the Y-direction derivative.\n");
    // for(c=0;c<cols;c++){
    //    pos = c;
-   //    delta_y[pos] = smoothedim[pos+cols] - smoothedim[pos];
+   //    (*delta_y)[pos] = smoothedim[pos+cols] - smoothedim[pos];
    //    pos += cols;
    //    for(r=1;r<(rows-1);r++,pos+=cols){
-   //       delta_y[pos] = smoothedim[pos+cols] - smoothedim[pos-cols];
+   //       (*delta_y)[pos] = smoothedim[pos+cols] - smoothedim[pos-cols];
    //    }
-   //    delta_y[pos] = smoothedim[pos] - smoothedim[pos-cols];
+   //    (*delta_y)[pos] = smoothedim[pos] - smoothedim[pos-cols];
    // }
    //
 
-   canny_port::kernel_2d(rows, cols, CANNY_LAMBDA(int c, int r) {
-      const int pos = r * cols + c;
-      if(rows == 1){
-         delta_y[pos] = 0;
-      }
-      else if(r == 0){
-         delta_y[pos] = smoothedim[pos + cols] - smoothedim[pos];
-      }
-      else if(r == rows - 1){
-         delta_y[pos] = smoothedim[pos] - smoothedim[pos - cols];
-      }
-      else{
-         delta_y[pos] = smoothedim[pos + cols] - smoothedim[pos - cols];
-      }
-   });
+    for(r=0;r<cols;r++)
+        (*delta_y)[r] = smoothedim[r+cols] - smoothedim[r];
+    for(r=cols;r<(rows*cols)-cols;r++)
+        (*delta_y)[r] = smoothedim[r+cols] - smoothedim[r-cols];
+    for(r=(rows*cols)-cols;r<rows*cols;r++)
+        (*delta_y)[r] = smoothedim[r] - smoothedim[r-cols];
 
    // for(int i=0;i<10;i++){printf("%d - ",smoothedim[i]);}
 
@@ -191,3 +190,4 @@ void derrivative_x_y(const chai::ManagedArray<short int>& smoothedim, int rows, 
    printf("========================================================\n");
 
 }
+

@@ -42,7 +42,6 @@ output_*.jpg
 
 # OS & IDE Files
 .DS_Store
-.vscode/
 .idea/
 *.swp
 *.swo
@@ -53,6 +52,5 @@ output_*.jpg
 third_party/**/build/
 third_party/**/*.o
 third_party/**/*.a
-
-.venv/
-images/
+.gitignore
+node_modules

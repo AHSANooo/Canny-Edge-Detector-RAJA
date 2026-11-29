@@ -1,16 +1,8 @@
 cmake_minimum_required(VERSION 3.14)
-
-# Set CUDA host compiler before enabling CUDA language (required by BLT)
-if(NOT CMAKE_CUDA_HOST_COMPILER)
-    set(CMAKE_CUDA_HOST_COMPILER /usr/bin/g++-12)
-endif()
-
-project(CannyEdgeDetector LANGUAGES CXX C CUDA)
+project(CannyEdgeDetector LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CUDA_STANDARD 20)
-set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
 # Configure CUDA architectures if specified
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
@@ -25,31 +17,20 @@ add_subdirectory(third_party/umpire)
 add_subdirectory(third_party/raja)
 add_subdirectory(third_party/chai)
 
-set(CANNY_CUDA_SOURCES
-    src/main.cpp
-    src/pgm_io.cpp
-    src/gaussian.cpp
-    src/derivative.cpp
-    src/nms.cpp
-    src/hysteresis.cpp
-)
-
-set_source_files_properties(${CANNY_CUDA_SOURCES} PROPERTIES LANGUAGE CUDA)
-
 # Set backend flags based on what CMake detects or user provides
 # RAJA uses RAJA_ENABLE_CUDA, RAJA_ENABLE_OPENMP etc.
 blt_add_executable(
     NAME canny_raja_baseline
     SOURCES 
-        ${CANNY_CUDA_SOURCES}
+        src/main.cpp
+        src/pgm_io.cpp
+        src/gaussian.cpp
+        src/derivative.cpp
+        src/nms.cpp
+        src/hysteresis.cpp
     INCLUDES include/
-    DEPENDS_ON
-        RAJA
+    DEPENDS 
+        raja 
         umpire 
         chai
 )
-
-# Ensure proper target linkage (some BLT configs may not add correct link flags);
-# link against the RAJA/Chai/Umpire targets directly to guarantee correct
-# library filenames (case-sensitive) are used during linking.
-target_link_libraries(canny_raja_baseline PRIVATE RAJA chai umpire)
