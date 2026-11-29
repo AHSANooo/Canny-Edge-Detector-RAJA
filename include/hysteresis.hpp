@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#include "canny_portability.hpp"
 
-void apply_hysteresis(const chai::ManagedArray<short int>& mag, const chai::ManagedArray<unsigned char>& nms, int rows, int cols, float tlow, float thigh, chai::ManagedArray<unsigned char>& edge);
+void follow_edges(unsigned char *edgemapptr, short *edgemagptr, short lowval, int cols);
+void apply_hysteresis(short int *mag, unsigned char *nms, int rows, int cols, float tlow, float thigh, unsigned char *edge);
 #endif
